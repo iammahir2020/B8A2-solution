@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { idParamSchema } from "../../utils/commonSchemas";
 
 const typeError = (field: string, type: string) => ({
     error: (issue: { input?: unknown }) =>
@@ -57,5 +58,15 @@ export const getEventsSchema = z.object({
     }),
 });
 
+export const updateEventSchema = z.object({
+    params: idParamSchema.shape.params,
+    body: z
+        .object(eventFields)
+        .partial()
+        .refine((body) => Object.keys(body).length > 0, "Provide at least one field to update"),
+});
+
+
 export type CreateEventInput = z.infer<typeof createEventSchema>["body"];
 export type GetEventsQuery = z.infer<typeof getEventsSchema>["query"];
+export type UpdateEventInput = z.infer<typeof updateEventSchema>["body"];

@@ -1,7 +1,8 @@
+import type { PoolClient } from "pg";
 import { pool } from "../../config/db";
 import { AppError } from "../../utils/AppError";
-import type { CreateEventInput } from "./event.validation";
-
+import { withTransaction } from "../../utils/withTransaction";
+import type { CreateEventInput, UpdateEventInput } from "./event.validation";
 export interface EventRow {
     id: number;
     title: string;
@@ -72,4 +73,83 @@ const getEventById = async (id: number) => {
     return { ...event, organizer, created_at, updated_at };
 };
 
-export const EventService = { createEvent, getEvents, getEventById };
+const UPDATABLE_COLUMNS = [
+    "title",
+    "description",
+    "category",
+    "date",
+    "location",
+    "total_seats",
+    "price",
+] as const satisfies readonly (keyof UpdateEventInput)[];
+
+const lockOwnedEvent = async (client: PoolClient, eventId: number, userId: number): Promise<void> => {
+    const result = await client.query<{ organizer_id: number }>(
+        `SELECT organizer_id FROM events WHERE id = $1 FOR UPDATE`,
+        [eventId],
+    );
+    const event = result.rows[0];
+    if (!event) {
+        throw new AppError(404, "Event not found");
+    }
+    if (event.organizer_id !== userId) {
+        throw new AppError(403, "You can only modify your own events");
+    }
+};
+
+const updateEvent = (eventId: number, userId: number, payload: UpdateEventInput): Promise<EventRow> =>
+    withTransaction(async (client) => {
+        await lockOwnedEvent(client, eventId, userId);
+
+        const setClauses: string[] = [];
+        const values: unknown[] = [];
+
+        for (const column of UPDATABLE_COLUMNS) {
+            const value = payload[column];
+            if (value !== undefined) {
+                values.push(value);
+                setClauses.push(`${column} = $${values.length}`);
+            }
+        }
+
+        if (payload.total_seats !== undefined) {
+            const soldResult = await client.query<{ sold: number }>(
+                `SELECT COALESCE(SUM(tickets_booked), 0)::int AS sold
+                 FROM bookings
+                 WHERE event_id = $1 AND status = 'confirmed'`,
+                [eventId],
+            );
+            const sold = soldResult.rows[0]!.sold;
+            const availableSeats = payload.total_seats - sold;
+            if (availableSeats < 0) {
+                throw new AppError(400, `total_seats cannot be lower than the ${sold} tickets already sold`);
+            }
+            values.push(availableSeats);
+            setClauses.push(`available_seats = $${values.length}`);
+        }
+
+        values.push(eventId);
+        const result = await client.query<EventRow>(
+            `UPDATE events SET ${setClauses.join(", ")} WHERE id = $${values.length} RETURNING *`,
+            values,
+        );
+        return result.rows[0]!;
+    });
+
+const deleteEvent = (eventId: number, userId: number): Promise<void> =>
+    withTransaction(async (client) => {
+        await lockOwnedEvent(client, eventId, userId);
+
+        const confirmed = await client.query(
+            `SELECT 1 FROM bookings WHERE event_id = $1 AND status = 'confirmed' LIMIT 1`,
+            [eventId],
+        );
+        if (confirmed.rowCount) {
+            throw new AppError(400, "Cannot delete an event that has confirmed bookings");
+        }
+
+        // Cancelled bookings of this event are removed by ON DELETE CASCADE
+        await client.query(`DELETE FROM events WHERE id = $1`, [eventId]);
+    });
+
+export const EventService = { createEvent, getEvents, getEventById, updateEvent, deleteEvent };

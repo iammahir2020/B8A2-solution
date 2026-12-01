@@ -34,4 +34,24 @@ const getEventById = async (req: Request, res: Response): Promise<void> => {
     });
 };
 
-export const EventController = { createEvent, getEvents, getEventById };
+const updateEvent = async (req: Request, res: Response): Promise<void> => {
+    const event = await EventService.updateEvent(Number(req.params.id), req.user!.id, req.body);
+    sendResponse(res, {
+        statusCode: 200,
+        success: true,
+        message: "Event updated successfully",
+        data: event,
+    });
+};
+
+const deleteEvent = async (req: Request, res: Response): Promise<void> => {
+    await EventService.deleteEvent(Number(req.params.id), req.user!.id);
+    sendResponse(res, {
+        statusCode: 200,
+        success: true,
+        message: "Event deleted successfully",
+        data: null,
+    });
+};
+
+export const EventController = { createEvent, getEvents, getEventById, updateEvent, deleteEvent };

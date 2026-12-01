@@ -105,4 +105,41 @@ const getMyBookings = async (userId: number) => {
     }));
 };
 
-export const BookingService = { createBooking, getMyBookings };
+const cancelBooking = (bookingId: number, userId: number): Promise<BookingRow> =>
+    withTransaction(async (client) => {
+        const bookingResult = await client.query<BookingRow>(
+            `SELECT * FROM bookings WHERE id = $1 FOR UPDATE`,
+            [bookingId],
+        );
+        const booking = bookingResult.rows[0];
+        if (!booking) {
+            throw new AppError(404, "Booking not found");
+        }
+        if (booking.attendee_id !== userId) {
+            throw new AppError(403, "You can only cancel your own bookings");
+        }
+        if (booking.status === "cancelled") {
+            throw new AppError(409, "Booking is already cancelled");
+        }
+
+        const eventResult = await client.query<{ has_started: boolean }>(
+            `SELECT date <= NOW() AS has_started FROM events WHERE id = $1 FOR UPDATE`,
+            [booking.event_id],
+        );
+        if (eventResult.rows[0]!.has_started) {
+            throw new AppError(400, "Cannot cancel a booking after the event has started");
+        }
+
+        await client.query(
+            `UPDATE events SET available_seats = available_seats + $1 WHERE id = $2`,
+            [booking.tickets_booked, booking.event_id],
+        );
+
+        const updated = await client.query<BookingRow>(
+            `UPDATE bookings SET status = 'cancelled' WHERE id = $1 RETURNING *`,
+            [bookingId],
+        );
+        return updated.rows[0]!;
+    });
+
+export const BookingService = { createBooking, getMyBookings, cancelBooking };

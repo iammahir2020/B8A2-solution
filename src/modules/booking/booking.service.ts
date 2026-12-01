@@ -1,3 +1,4 @@
+import { pool } from "../../config/db";
 import { AppError } from "../../utils/AppError";
 import { withTransaction } from "../../utils/withTransaction";
 import type { CreateBookingInput } from "./booking.validation";
@@ -59,4 +60,49 @@ const createBooking = (userId: number, payload: CreateBookingInput): Promise<Boo
         return bookingResult.rows[0]!;
     });
 
-export const BookingService = { createBooking };
+interface MyBookingRow {
+    id: number;
+    event_id: number;
+    event_title: string;
+    event_date: Date;
+    event_location: string;
+    tickets_booked: number;
+    total_price: string;
+    status: BookingRow["status"];
+    created_at: Date;
+}
+
+const getMyBookings = async (userId: number) => {
+    const result = await pool.query<MyBookingRow>(
+        `SELECT b.id,
+                e.id AS event_id,
+                e.title AS event_title,
+                e.date AS event_date,
+                e.location AS event_location,
+                b.tickets_booked,
+                b.total_price,
+                b.status,
+                b.created_at
+         FROM bookings b
+         JOIN events e ON e.id = b.event_id
+         WHERE b.attendee_id = $1
+         ORDER BY b.created_at DESC, b.id DESC`,
+        [userId],
+    );
+
+    return result.rows.map((row) => ({
+        id: row.id,
+        event: {
+            id: row.event_id,
+            title: row.event_title,
+            date: row.event_date,
+            location: row.event_location,
+        },
+        tickets_booked: row.tickets_booked,
+        total_price: row.total_price,
+        status: row.status,
+        created_at: row.created_at,
+    }));
+};
+
+export const BookingService = { createBooking, getMyBookings };

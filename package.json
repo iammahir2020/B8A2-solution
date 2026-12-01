@@ -17,7 +17,8 @@
     "build": "tsc && tsc-alias --resolve-full-paths",
     "start": "node dist/server.js",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

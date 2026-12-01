@@ -1,30 +1,36 @@
 import type { Server } from "node:http";
-import { pool } from "./config/db";
-import config from "./config";
 import app from "./app";
+import config from "./config";
+import { pool } from "./config/db";
 
-// const server: Server = app.listen(config.port, () => {
-//   console.log(`Server listening on port ${config.port} (${config.nodeEnv})`);
-// });
+let server: Server | undefined;
 
-const main = async () => {
-  const server: Server = app.listen(config.port, () => {
-    console.log(`Server listening on port ${config.port} (${config.nodeEnv})`);
-  });
+const main = async (): Promise<void> => {
+  try {
+    await pool.query("SELECT 1");
+    console.log("Database connected");
+
+    server = app.listen(config.port, () => {
+      console.log(`Server listening on port ${config.port} (${config.nodeEnv})`);
+    });
+  } catch (error) {
+    console.error("Failed to start server:", error);
+    process.exit(1);
+  }
 };
 
-main();
+const shutdown = (signal: string): void => {
+  console.log(`${signal} received, shutting down`);
+  const closePool = () => void pool.end().finally(() => process.exit(0));
+  if (server) server.close(closePool);
+  else closePool();
+};
 
-// const shutdown = (signal: string) => {
-//   console.log(`${signal} received, shutting down`);
-//   server.close(() => {
-//     void pool.end().finally(() => process.exit(0));
-//   });
-// };
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection:", reason);
+  process.exit(1);
+});
 
-// process.on("SIGINT", () => shutdown("SIGINT"));
-// process.on("SIGTERM", () => shutdown("SIGTERM"));
-// process.on("unhandledRejection", (reason) => {
-//   console.error("Unhandled rejection:", reason);
-//   server.close(() => process.exit(1));
-// });
+void main();

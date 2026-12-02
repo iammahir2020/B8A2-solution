@@ -3,7 +3,7 @@
 Backend for an event and ticket booking platform. Organizers create events, and users book tickets for them. Seat counts and ticket prices are handled by the server.
 
 - **Live URL:** https://eventhive-api-ruddy.vercel.app
-- **Interview video:**
+- **Interview video:** https://drive.google.com/file/d/1JglmyOB0Sjm9EedF-vnZ8iSVX2wcqb6x/view?usp=sharing
 
 ## Tech Stack
 
@@ -35,8 +35,8 @@ src/
 git clone https://github.com/iammahir2020/B8A2-solution.git
 cd B8A2-solution
 npm install
-cp .env.example .env     
-npm run db:migrate       
+cp .env.example .env
+npm run db:migrate
 npm run dev
 ```
 
@@ -70,7 +70,7 @@ A missing or invalid token returns `401`. A valid token with the wrong role retu
 
 ## API Endpoints
 
-Base URL: `/api/v1`
+Base URL: `/api/v1` (live: `https://eventhive-api-ruddy.vercel.app/api/v1`)
 
 | # | Method | Endpoint | Access |
 |---|---|---|---|
@@ -205,7 +205,22 @@ Response `200`:
 {
   "success": true,
   "message": "Events retrieved successfully",
-  "data": [ { "id": 1, "title": "TypeScript Advanced Architecture", "...": "same fields as create" } ]
+  "data": [
+    {
+      "id": 1,
+      "title": "TypeScript Advanced Architecture",
+      "description": "Deep dive into enterprise TS patterns and modular design.",
+      "category": "tech",
+      "date": "2026-12-10T10:00:00.000Z",
+      "location": "Dhaka Tech Hub",
+      "total_seats": 50,
+      "available_seats": 50,
+      "price": "1500.00",
+      "organizer_id": 1,
+      "created_at": "2026-11-15T10:30:00.000Z",
+      "updated_at": "2026-11-15T10:30:00.000Z"
+    }
+  ]
 }
 ```
 
@@ -215,7 +230,7 @@ No results returns `"data": []`.
 
 `GET /api/v1/events/:id`
 
-Response `200`: same fields as create, plus the organizer:
+Response `200`: the event plus its organizer:
 
 ```json
 {
@@ -224,7 +239,13 @@ Response `200`: same fields as create, plus the organizer:
   "data": {
     "id": 1,
     "title": "TypeScript Advanced Architecture",
-    "...": "...",
+    "description": "Deep dive into enterprise TS patterns and modular design.",
+    "category": "tech",
+    "date": "2026-12-10T10:00:00.000Z",
+    "location": "Dhaka Tech Hub",
+    "total_seats": 50,
+    "available_seats": 50,
+    "price": "1500.00",
     "organizer_id": 1,
     "organizer": {
       "id": 1,
@@ -254,7 +275,28 @@ Send any of `title`, `description`, `category`, `date`, `location`, `total_seats
 
 If `total_seats` changes, `available_seats` becomes `total_seats - confirmed tickets sold`. It can't go below the tickets already sold. A price change only affects new bookings.
 
-Response `200`: the updated event (same fields as create), message `"Event updated successfully"`.
+Response `200` (assuming no tickets sold yet):
+
+```json
+{
+  "success": true,
+  "message": "Event updated successfully",
+  "data": {
+    "id": 1,
+    "title": "TypeScript Masterclass",
+    "description": "Deep dive into enterprise TS patterns and modular design.",
+    "category": "tech",
+    "date": "2026-12-10T10:00:00.000Z",
+    "location": "Dhaka Tech Hub",
+    "total_seats": 60,
+    "available_seats": 60,
+    "price": "1500.00",
+    "organizer_id": 1,
+    "created_at": "2026-11-15T10:30:00.000Z",
+    "updated_at": "2026-11-15T11:00:00.000Z"
+  }
+}
+```
 
 Errors: `400` validation, empty body, or total_seats below tickets sold, `401`, `403` not the owner, `404` not found
 
@@ -348,7 +390,24 @@ Errors: `401`
 
 Sets the status to `cancelled` and gives the seats back to the event. A booking can't be cancelled once the event has started.
 
-Response `200`: the booking with `"status": "cancelled"`, message `"Booking cancelled successfully"`.
+Response `200`:
+
+```json
+{
+  "success": true,
+  "message": "Booking cancelled successfully",
+  "data": {
+    "id": 1,
+    "event_id": 1,
+    "attendee_id": 2,
+    "tickets_booked": 2,
+    "total_price": "3000.00",
+    "status": "cancelled",
+    "created_at": "2026-11-15T11:15:00.000Z",
+    "updated_at": "2026-11-15T12:00:00.000Z"
+  }
+}
+```
 
 Errors: `400` invalid id or the event already started, `401`, `403` not your booking, `404` not found, `409` already cancelled
 
